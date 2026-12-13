@@ -21,5 +21,10 @@ npm run dev      # http://localhost:5173
 npm run build    # outputs dist/
 ```
 
-## Deploy (free static hosting)
-Cloudflare Pages or Vercel: build command `npm run build`, output directory `dist`, no environment variables. Add the custom domain `tools.operationslaunchpad.com` in the host's dashboard, then add the CNAME it gives you at the DNS provider.
+## Deploy (GitHub Pages, $0)
+Every push to `main` builds and publishes through `.github/workflows/deploy.yml`. No other setup.
+
+- Project URL: https://bradlytabor.github.io/operations-launchpad-toolkit/
+- Custom domain: `tools.operationslaunchpad.com` (set in repo Settings > Pages)
+- DNS (Squarespace Domains, formerly Google Domains): CNAME `tools` to `bradlytabor.github.io`
+- After DNS resolves, tick "Enforce HTTPS" in Settings > Pages.
