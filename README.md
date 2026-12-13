@@ -2,7 +2,7 @@
 
 Free, zero-login, zero-backend tools from the Operations Series. Everything a visitor types stays in their own browser (localStorage).
 
-Target URL: `tools.operationslaunchpad.com`
+Live URL: https://www.operationslaunchpad.com/tools/ (served by the main site on Railway)
 
 ## Tools
 - **Pay Band & Tier Builder** (`#/bands`): market median, spread, and tiers give you a band and tier rates, with step-size and percentile checks plus a stacking pay sheet. Math from *Operations PayScale* ch. 2.
@@ -21,10 +21,14 @@ npm run dev      # http://localhost:5173
 npm run build    # outputs dist/
 ```
 
-## Deploy (GitHub Pages, $0)
-Every push to `main` builds and publishes through `.github/workflows/deploy.yml`. No other setup.
+## Deploy
 
-- Project URL: https://bradlytabor.github.io/operations-launchpad-toolkit/
-- Custom domain: `tools.operationslaunchpad.com` (set in repo Settings > Pages)
-- DNS (Squarespace Domains, formerly Google Domains): CNAME `tools` to `bradlytabor.github.io`
-- After DNS resolves, tick "Enforce HTTPS" in Settings > Pages.
+**Main copy: www.operationslaunchpad.com/tools/** (no DNS, no extra cost). The built Toolkit lives inside the main site repo at `operations-launchpad-site/public/tools/`. After changing anything here:
+
+```
+npm run sync-site
+```
+
+That builds and replaces `../operations-launchpad-site/public/tools/`. Then commit and push `operations-launchpad-site`; Railway redeploys it.
+
+**Backup copy: GitHub Pages.** Every push to this repo's `main` also publishes to https://bradlytabor.github.io/operations-launchpad-toolkit/ through `.github/workflows/deploy.yml`. No custom domain is set there. (The `tools.operationslaunchpad.com` subdomain was dropped on 2026-12-12 because the DNS change was blocked by a Squarespace login problem.)

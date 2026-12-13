@@ -348,7 +348,7 @@ function viewTimescale() {
     save('ts:names', names); save('ts:plant', d.plant)
     poster.innerHTML = `<h1>${esc(d.plant || 'Who owns what')}</h1><p class="poster__sub">Everyone knows their time zone. Stay in it, and the floor runs.</p>
       ${LEVELS.map((l) => `<div class="poster__row"><div class="poster__z">${l.zone}</div><div><h2>${names[l.key] ? esc(names[l.key]) + ' <span>' + (/,| and | & /.test(names[l.key]) ? 'own' : 'owns') + ' the ' + l.zone.toLowerCase() + '</span>' : l.role + 's <span>own the ' + l.zone.toLowerCase() + '</span>'}</h2><p>${l.role}. ${l.owns}</p></div></div>`).join('')}
-      <p class="poster__foot">Operation TimeScale &middot; tools.operationslaunchpad.com</p>`
+      <p class="poster__foot">Operation TimeScale &middot; operationslaunchpad.com/tools</p>`
   }
   f.addEventListener('input', drawPoster)
   app.querySelector('#print').onclick = () => { drawPoster(); document.body.dataset.print = 'poster'; window.print(); delete document.body.dataset.print }
