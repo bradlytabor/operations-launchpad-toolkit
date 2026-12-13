@@ -1,0 +1,438 @@
+import './style.css'
+import { CRITERIA_RULES, CRITERIA_LIBRARY, LEVELS, SORTER } from './data.js'
+
+// ---------- helpers ----------
+const app = document.getElementById('app')
+const KEY = 'opstk:v1:'
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(KEY + k)); return v ?? d } catch { return d } }
+const save = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)) } catch {} }
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const num = (v) => { const n = parseFloat(String(v).replace(/[$,%\s]/g, '')); return Number.isFinite(n) ? n : 0 }
+const usd = (n, d = 2) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+const usd0 = (n) => usd(Math.round(n), 0)
+const pct = (n, d = 1) => n.toFixed(d) + '%'
+const TIER = ['A', 'B', 'C', 'D', 'E']
+const HOURS = 2080
+
+const TOOLS = [
+  { path: 'bands', book: 'pay', title: 'Pay Band & Tier Builder', blurb: 'Put in the market wage for a job. Get a band, 3 to 5 tiers, and a warning if the steps are too small to feel.' },
+  { path: 'criteria', book: 'pay', title: 'Tier Checklist Library', blurb: 'Starter checklists for seven shop roles. Edit every line to fit your machines, then print and post it.' },
+  { path: 'compa', book: 'pay', title: 'Crew Pay Check', blurb: 'Wage divided by tier rate, one person at a time. See who is underpaid, on target, or over, before you announce anything.' },
+  { path: 'turnover', book: 'pay', title: 'Turnover Cost & Payroll Guardrail', blurb: 'What quitting really costs you each year, and whether a fully loaded ladder still fits your revenue.' },
+  { path: 'timescale', book: 'time', title: 'Time Zone Map', blurb: 'Who owns the minutes, hours, days, weeks, and months. Sort a problem to its owner and print a one-pager for the wall.' },
+  { path: 'selfcheck', book: 'time', title: 'Leader Self-Check', blurb: 'Five questions for each level, scored 1 to 5. Run it weekly on the floor, monthly at the top. Oil change, not a review.' },
+]
+
+function head(tool) {
+  const t = TOOLS.find((x) => x.path === tool)
+  const book = t.book === 'pay' ? 'PayScale' : 'TimeScale'
+  return `<div class="crumbs noprint"><a href="#/">All tools</a> <span>/</span> <span class="tag tag--${t.book}">${book}</span></div>
+  <h1 class="h1">${t.title}</h1><p class="lede">${t.blurb}</p>`
+}
+
+// ---------- home ----------
+function viewHome() {
+  const card = (t) => `<a class="card card--${t.book}" href="#/${t.path}">
+      <span class="card__k">${t.book === 'pay' ? 'PayScale' : 'TimeScale'}</span>
+      <h3>${t.title}</h3><p>${t.blurb}</p><span class="card__go">Open &rarr;</span></a>`
+  app.innerHTML = `
+  <section class="hero">
+    <p class="eyebrow">Free. No login. Nothing leaves your browser.</p>
+    <h1 class="hero__h">PayScale &amp; TimeScale<br><span>Toolkit</span></h1>
+    <p class="hero__p">The working tools from the Operations Series. Build a pay ladder people can see, stop arguing about raises, and get every leader working in the right time zone. Plain math, plain checklists, printable for the breakroom wall.</p>
+  </section>
+  <section class="group">
+    <div class="group__head"><h2 class="h2 pay">PayScale</h2><p>Fair pay, earned by checklist instead of argued in the hallway.</p></div>
+    <div class="grid">${TOOLS.filter((t) => t.book === 'pay').map(card).join('')}</div>
+  </section>
+  <section class="group">
+    <div class="group__head"><h2 class="h2 time">TimeScale</h2><p>Operators own the minutes. GMs own the months. Everyone in between knows theirs.</p></div>
+    <div class="grid">${TOOLS.filter((t) => t.book === 'time').map(card).join('')}</div>
+  </section>`
+}
+
+// ---------- bands ----------
+function bandCalc({ median, spread, tiers }) {
+  const s = spread / 100
+  const x = s / (2 + s)
+  const floor = median * (1 - x)
+  const ceil = median * (1 + x)
+  const r = Math.pow(ceil / floor, 1 / (tiers - 1))
+  const rates = Array.from({ length: tiers }, (_, i) => floor * Math.pow(r, i))
+  return { floor, ceil, rates, step: (r - 1) * 100 }
+}
+
+function viewBands() {
+  const st = load('bands', { pos: 'Machine operator', median: 20, spread: 35, tiers: 4, p25: '', p75: '' })
+  const sheet = load('sheet', [])
+  app.innerHTML = `${head('bands')}
+  <div class="two">
+    <form class="panel noprint" id="f">
+      <label>Position<input name="pos" value="${esc(st.pos)}"></label>
+      <label>Market median, $/hour <small>The middle of the market for a fully competent person in your area. Free at bls.gov/oes or your state labor office.</small>
+        <input name="median" inputmode="decimal" value="${esc(st.median)}"></label>
+      <div class="row">
+        <label>Band spread % <small>30 to 40 is standard</small><input name="spread" inputmode="decimal" value="${esc(st.spread)}"></label>
+        <label>Tiers <small>4 is the sweet spot</small>
+          <select name="tiers">${[3, 4, 5].map((n) => `<option ${+st.tiers === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      </div>
+      <p class="sub">Optional check against local percentiles</p>
+      <div class="row">
+        <label>25th percentile $/hr<input name="p25" inputmode="decimal" value="${esc(st.p25)}" placeholder="optional"></label>
+        <label>75th percentile $/hr<input name="p75" inputmode="decimal" value="${esc(st.p75)}" placeholder="optional"></label>
+      </div>
+    </form>
+    <div class="panel" id="out"></div>
+  </div>
+  <div class="panel" id="sheet"></div>`
+
+  const f = app.querySelector('#f')
+  const out = app.querySelector('#out')
+  const sheetEl = app.querySelector('#sheet')
+  let current = null
+
+  const renderSheet = () => {
+    const list = load('sheet', [])
+    if (!list.length) { sheetEl.innerHTML = `<h2 class="h3">Pay sheet</h2><p class="muted">Add positions above to line them up side by side. That is your stacking check: the harder job to learn and fill should have the higher middle.</p>`; return }
+    const max = Math.max(...list.map((p) => p.rates.length))
+    let flags = []
+    for (let i = 1; i < list.length; i++) {
+      if (list[i].median < list[i - 1].median) flags.push(`${esc(list[i].pos)} has a lower middle than ${esc(list[i - 1].pos)}. If ${esc(list[i].pos)} is the harder job, you are paying people to avoid it.`)
+    }
+    sheetEl.innerHTML = `<div class="between"><h2 class="h3">Pay sheet</h2><div class="noprint"><button class="btn btn--ghost" id="print">Print</button></div></div>
+      <p class="muted">List positions from the easiest job to learn up to the hardest. Each row's middle should climb.</p>
+      <div class="tablewrap"><table class="t"><thead><tr><th>Position</th><th>Market middle</th>${Array.from({ length: max }, (_, i) => `<th>Tier ${TIER[i]}</th>`).join('')}<th class="noprint"></th></tr></thead><tbody>
+      ${list.map((p, i) => `<tr><td><b>${esc(p.pos)}</b></td><td>${usd(p.median)}</td>${Array.from({ length: max }, (_, j) => `<td>${p.rates[j] != null ? usd(p.rates[j]) : ''}</td>`).join('')}
+        <td class="noprint"><button class="x" data-del="${i}" aria-label="Remove">&times;</button></td></tr>`).join('')}
+      </tbody></table></div>
+      ${flags.map((m) => `<p class="flag flag--warn">${m}</p>`).join('')}`
+    sheetEl.querySelector('#print').onclick = () => window.print()
+    sheetEl.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => { const l = load('sheet', []); l.splice(+b.dataset.del, 1); save('sheet', l); renderSheet() }))
+  }
+
+  const render = () => {
+    const d = Object.fromEntries(new FormData(f))
+    save('bands', d)
+    const median = num(d.median), spread = num(d.spread), tiers = +d.tiers
+    if (median <= 0 || spread <= 0) { out.innerHTML = `<p class="muted">Put in a market median and a spread.</p>`; current = null; return }
+    const b = bandCalc({ median, spread, tiers })
+    current = { pos: d.pos || 'Position', median, rates: b.rates.map((r) => Math.round(r * 100) / 100) }
+    const flags = []
+    if (spread < 30 || spread > 40) flags.push(['warn', `A ${pct(spread, 0)} spread is outside the usual 30 to 40%. Fine if you mean it, but know why.`])
+    if (b.step < 8) flags.push(['warn', `Each step is only ${pct(b.step)}. Under 8% is hard to feel, and under 5% gets eaten by the grocery bill. Use fewer tiers or a wider spread.`])
+    else if (b.step > 15) flags.push(['warn', `Each step is ${pct(b.step)}. Over 15% gets hard to keep honoring, and a ladder the boss hesitates on is dead. Add a tier or narrow the spread.`])
+    else flags.push(['ok', `Each step is ${pct(b.step)}. Big enough to feel, small enough to keep honoring.`])
+    const p25 = num(d.p25), p75 = num(d.p75)
+    if (p25 > 0) flags.push(b.rates[0] < p25 * 0.97 ? ['warn', `Your bottom tier (${usd(b.rates[0])}) sits under the local 25th percentile (${usd(p25)}). Expect trouble hiring.`] : ['ok', `Bottom tier is at or above the local 25th percentile.`])
+    if (p75 > 0) flags.push(b.rates.at(-1) < p75 ? ['warn', `Your top tier (${usd(b.rates.at(-1))}) pays under the local 75th percentile (${usd(p75)}). Posting that is posting a reason to quit.`] : ['ok', `Top tier reaches the local 75th percentile.`])
+    const career = b.rates.at(-1) - b.rates[0]
+    out.innerHTML = `<div class="between"><h2 class="h3">${esc(d.pos || 'Position')}</h2><span class="muted mono">${usd(b.floor)} to ${usd(b.ceil)}</span></div>
+      <div class="tablewrap"><table class="t"><thead><tr><th>Tier</th><th>Per hour</th><th>Per year</th><th>Step up</th></tr></thead><tbody>
+      ${b.rates.map((r, i) => `<tr><td><b>${TIER[i]}</b>${i === 0 ? ' <span class="muted">start</span>' : i === tiers - 1 ? ' <span class="muted">mastery</span>' : ''}</td><td class="mono">${usd(r)}</td><td class="mono">${usd0(r * HOURS)}</td><td class="mono">${i ? '+' + usd(r - b.rates[i - 1]) : ''}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="big">${usd(career)}/hr <span>of career inside one position. About ${usd0(career * HOURS)} a year, no title needed.</span></p>
+      ${flags.map(([k, m]) => `<p class="flag flag--${k}">${m}</p>`).join('')}
+      <button class="btn noprint" id="add">Add to pay sheet</button>
+      <p class="fine">Top of the band is what the job is worth mastered. When someone maxes it out, the answer is a bigger job, a second track, or a bonus. Never a quiet stretch of the ceiling.</p>`
+    out.querySelector('#add').onclick = () => { const l = load('sheet', []); l.push(current); save('sheet', l); renderSheet() }
+  }
+
+  f.addEventListener('input', render)
+  f.addEventListener('submit', (e) => e.preventDefault())
+  render()
+  renderSheet()
+}
+
+// ---------- criteria ----------
+function viewCriteria() {
+  const roles = Object.keys(CRITERIA_LIBRARY)
+  let role = load('crit:role', roles[0])
+  if (!roles.includes(role)) role = roles[0]
+  app.innerHTML = `${head('criteria')}
+  <div class="panel rules"><h2 class="h3">Five rules for a line that holds up</h2>
+    <ol>${CRITERIA_RULES.map(([a, b]) => `<li><b>${a}</b> ${b}</li>`).join('')}</ol></div>
+  <div class="panel">
+    <div class="between noprint">
+      <label class="inline">Role <select id="role">${roles.map((r) => `<option ${r === role ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+      <div><button class="btn btn--ghost" id="reset">Reset this role</button> <button class="btn" id="print">Print</button></div>
+    </div>
+    <p class="muted noprint">Click any line to rewrite it for your plant. Edits save in this browser. A line you copied without adapting is a line you can't defend when someone fails it.</p>
+    <div id="tiers"></div>
+  </div>`
+  const tiersEl = app.querySelector('#tiers')
+  const draw = () => {
+    const data = load('crit:' + role, CRITERIA_LIBRARY[role])
+    tiersEl.innerHTML = `<h2 class="h3 printonly">${esc(role)}: tier checklist</h2>
+      <div class="tier"><h3><span class="pill">Tier A</span> Start</h3><p class="muted">Hired in and learning the job. Pays the band floor.</p></div>
+      ${['B', 'C', 'D'].map((t) => `<div class="tier" data-t="${t}"><h3><span class="pill">Tier ${t}</span> ${t === 'D' ? 'Mastery' : 'Earning'}</h3>
+        <ul class="checks">${data[t].map((l) => `<li><span class="box"></span><span class="line" contenteditable="true" spellcheck="true">${esc(l)}</span></li>`).join('')}</ul>
+        <button class="link noprint" data-addline="${t}">+ Add a line</button></div>`).join('')}
+      <p class="fine">A tier should take a motivated person 6 to 18 months. Evidence for every line goes in the file with three signatures: employee, trainer, verifier.</p>`
+  }
+  const persist = () => {
+    const data = {}
+    tiersEl.querySelectorAll('.tier[data-t]').forEach((el) => { data[el.dataset.t] = [...el.querySelectorAll('.line')].map((x) => x.textContent.trim()).filter(Boolean) })
+    save('crit:' + role, data)
+  }
+  tiersEl.addEventListener('input', persist)
+  tiersEl.addEventListener('click', (e) => {
+    const t = e.target.dataset.addline
+    if (!t) return
+    const ul = e.target.previousElementSibling
+    ul.insertAdjacentHTML('beforeend', `<li><span class="box"></span><span class="line" contenteditable="true"></span></li>`)
+    ul.lastElementChild.querySelector('.line').focus()
+  })
+  tiersEl.addEventListener('focusout', persist)
+  app.querySelector('#role').onchange = (e) => { role = e.target.value; save('crit:role', role); draw() }
+  app.querySelector('#reset').onclick = () => { localStorage.removeItem(KEY + 'crit:' + role); draw() }
+  app.querySelector('#print').onclick = () => window.print()
+  draw()
+}
+
+// ---------- compa ----------
+function viewCompa() {
+  let rows = load('compa', [
+    { name: 'Maria', wage: 18.5, rate: 20.6 },
+    { name: 'Dave', wage: 22, rate: 20.6 },
+    { name: 'Luis', wage: 18.9, rate: 18.75 },
+  ])
+  app.innerHTML = `${head('compa')}
+  <div class="panel">
+    <p class="muted">For each person: their current wage, and the tier rate for the tier you would honestly place them in today, by the checklist, not by seniority. Example names are filled in. Replace them.</p>
+    <div class="tablewrap"><table class="t t--edit"><thead><tr><th>Name</th><th>Current $/hr</th><th>Tier rate $/hr</th><th>Ratio</th><th>Where they land</th><th class="noprint"></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="noprint"><button class="btn btn--ghost" id="add">+ Add person</button> <button class="btn btn--ghost" id="print">Print</button></div>
+  </div>
+  <div class="panel" id="sum"></div>`
+  const body = app.querySelector('#rows')
+  const sum = app.querySelector('#sum')
+  const bucket = (r) => (r < 0.95 ? ['under', 'Underpaid'] : r > 1.05 ? ['over', 'Over the tier'] : ['fit', 'On target'])
+  const draw = () => {
+    body.innerHTML = rows.map((r, i) => `<tr data-i="${i}">
+      <td><input data-k="name" value="${esc(r.name)}" placeholder="Name"></td>
+      <td><input data-k="wage" inputmode="decimal" value="${esc(r.wage)}"></td>
+      <td><input data-k="rate" inputmode="decimal" value="${esc(r.rate)}"></td>
+      <td class="mono" data-ratio></td><td data-bucket></td>
+      <td class="noprint"><button class="x" data-del="${i}" aria-label="Remove">&times;</button></td></tr>`).join('')
+    calc()
+  }
+  const calc = () => {
+    let counts = { under: 0, fit: 0, over: 0 }, raise = 0, overBy = 0
+    body.querySelectorAll('tr').forEach((tr, i) => {
+      const r = rows[i], w = num(r.wage), t = num(r.rate)
+      const ratioEl = tr.querySelector('[data-ratio]'), bEl = tr.querySelector('[data-bucket]')
+      if (w > 0 && t > 0) {
+        const ratio = w / t, [k, label] = bucket(ratio)
+        counts[k]++
+        if (k === 'under') raise += (t - w) * HOURS
+        if (k === 'over') overBy += (w - t) * HOURS
+        ratioEl.textContent = ratio.toFixed(2)
+        bEl.innerHTML = `<span class="chip chip--${k}">${label}</span>`
+      } else { ratioEl.textContent = ''; bEl.textContent = '' }
+    })
+    save('compa', rows)
+    sum.innerHTML = `<h2 class="h3">What the sheet is telling you</h2>
+      <div class="stats">
+        <div><b>${counts.under}</b><span>Underpaid (under 0.95)</span></div>
+        <div><b>${counts.fit}</b><span>On target (0.95 to 1.05)</span></div>
+        <div><b>${counts.over}</b><span>Over the tier (above 1.05)</span></div>
+        <div><b>${usd0(raise)}</b><span>Per year to bring the underpaid up to their tier</span></div>
+      </div>
+      <p class="flag flag--ok"><b>Nobody's pay goes down.</b> People over their tier keep their wage and skip the general raise until the band catches up, or they earn the next tier.</p>
+      <p class="fine">The underpaid are usually your quiet good people, the ones who never threatened to leave. Fix them first, on a published schedule. Do this mapping in private before you announce anything.</p>`
+  }
+  body.addEventListener('input', (e) => {
+    const k = e.target.dataset.k
+    if (!k) return
+    const i = +e.target.closest('tr').dataset.i
+    rows[i][k] = e.target.value
+    calc()
+  })
+  body.addEventListener('click', (e) => { if (e.target.dataset.del != null) { rows.splice(+e.target.dataset.del, 1); draw() } })
+  app.querySelector('#add').onclick = () => { rows.push({ name: '', wage: '', rate: '' }); draw(); body.lastElementChild.querySelector('input').focus() }
+  app.querySelector('#print').onclick = () => window.print()
+  draw()
+}
+
+// ---------- turnover ----------
+function viewTurnover() {
+  const st = load('turnover', { heads: 100, wage: 22, turn: 25, cost: 25, target: 15, revenue: '', payroll: '', loaded: '' })
+  const field = (n, label, hint) => `<label>${label}${hint ? ` <small>${hint}</small>` : ''}<input name="${n}" inputmode="decimal" value="${esc(st[n])}"></label>`
+  app.innerHTML = `${head('turnover')}
+  <div class="two">
+    <form class="panel" id="f1">
+      <h2 class="h3">What turnover costs you</h2>
+      <div class="row">${field('heads', 'Hourly headcount')}${field('wage', 'Average wage $/hr')}</div>
+      <div class="row">${field('turn', 'Turnover % per year')}${field('cost', 'Cost per quit, % of pay', '25% is conservative')}</div>
+      ${field('target', 'Turnover % you could get to', 'Posted ladders help')}
+      <div id="o1"></div>
+    </form>
+    <form class="panel" id="f2">
+      <h2 class="h3">Payroll guardrail</h2>
+      <p class="muted">Total payroll divided by revenue. Then price the fantasy roster where every person is at the top tier and divide again.</p>
+      ${field('revenue', 'Annual revenue $')}
+      ${field('payroll', 'Current annual payroll $')}
+      ${field('loaded', 'Payroll if everyone hit top tier $', 'Use the Band Builder top tiers')}
+      <div id="o2"></div>
+    </form>
+  </div>`
+  const f1 = app.querySelector('#f1'), f2 = app.querySelector('#f2')
+  const render = () => {
+    const d = { ...Object.fromEntries(new FormData(f1)), ...Object.fromEntries(new FormData(f2)) }
+    save('turnover', d)
+    const heads = num(d.heads), wage = num(d.wage), turn = num(d.turn) / 100, cost = num(d.cost) / 100, target = num(d.target) / 100
+    const pay = wage * HOURS, quits = heads * turn, each = pay * cost, annual = quits * each
+    const saved = Math.max(0, (turn - target) * heads * each)
+    app.querySelector('#o1').innerHTML = heads > 0 && wage > 0 ? `
+      <div class="stats">
+        <div><b>${quits.toFixed(1)}</b><span>People leaving per year</span></div>
+        <div><b>${usd0(each)}</b><span>Cost of each one</span></div>
+        <div class="hot"><b>${usd0(annual)}</b><span>Lost per year, spread across overtime, scrap, and slow lines</span></div>
+        <div><b>${usd0(saved)}</b><span>Back per year at ${pct(target * 100, 0)} turnover</span></div>
+      </div>
+      <p class="fine">Only about a third of that cost shows up as hiring expense. The rest is overtime to cover the empty station, scrap while the new hire learns, and leads babysitting instead of leading.</p>` : ''
+    const rev = num(d.revenue), p = num(d.payroll), l = num(d.loaded)
+    let o2 = ''
+    if (rev > 0 && p > 0) {
+      const cur = (p / rev) * 100
+      o2 += `<div class="stats"><div><b>${pct(cur)}</b><span>Payroll share of revenue today</span></div>`
+      if (l > 0) {
+        const full = (l / rev) * 100
+        o2 += `<div class="${full - cur > 5 ? 'hot' : ''}"><b>${pct(full)}</b><span>Fully loaded, everyone at top tier</span></div></div>`
+        o2 += full - cur <= 3
+          ? `<p class="flag flag--ok">Fully loaded adds ${pct(full - cur)} of revenue. That is the cost of the most capable crew you've ever had, and it will never fully arrive. Turn it on.</p>`
+          : full - cur <= 5
+            ? `<p class="flag flag--warn">Fully loaded adds ${pct(full - cur)} of revenue. Workable, but look hard at your widest bands before you post.</p>`
+            : `<p class="flag flag--warn">Fully loaded adds ${pct(full - cur)} of revenue. Your bands are too wide or your tiers too fat. Narrow the spread toward 30% or hold to 3 tiers, on paper, now.</p>`
+      } else o2 += `</div>`
+      o2 += `<p class="fine">For manufacturers the healthy range runs roughly 12 to 30% depending on automation. Your own last three years are the real baseline.</p>`
+    }
+    app.querySelector('#o2').innerHTML = o2
+  }
+  ;[f1, f2].forEach((f) => { f.addEventListener('input', render); f.addEventListener('submit', (e) => e.preventDefault()) })
+  render()
+}
+
+// ---------- timescale ----------
+function viewTimescale() {
+  const names = load('ts:names', {})
+  const plant = load('ts:plant', '')
+  app.innerHTML = `${head('timescale')}
+  <div class="ladder noprint">${LEVELS.map((l, i) => `<div class="rung" style="--i:${i}"><span class="rung__z">${l.zone}</span><b>${l.role}</b><span>${l.owns}</span></div>`).join('')}</div>
+  <div class="two noprint">
+    <div class="panel">
+      <h2 class="h3">Whose problem is it?</h2>
+      <p class="muted">Pick the line that best fits the problem in front of you.</p>
+      <div class="opts" id="sort">${SORTER.map((s, i) => `<label class="opt"><input type="radio" name="s" value="${i}"> <span>${s.q}</span></label>`).join('')}</div>
+      <div id="who"></div>
+    </div>
+    <form class="panel" id="f">
+      <h2 class="h3">One-pager for the wall</h2>
+      <p class="muted">Type who owns each zone. Leave a zone blank to show the role only.</p>
+      <label>Plant or crew name<input name="plant" value="${esc(plant)}" placeholder="e.g. Plant 2, Line 3"></label>
+      ${LEVELS.map((l) => `<label>${l.role}s <small>${l.zone.toLowerCase()}</small><input name="${l.key}" value="${esc(names[l.key] || '')}" placeholder="Names, comma separated"></label>`).join('')}
+      <button class="btn" type="button" id="print">Print the one-pager</button>
+    </form>
+  </div>
+  <div class="poster printonly" id="poster"></div>`
+  const who = app.querySelector('#who')
+  app.querySelector('#sort').addEventListener('change', (e) => {
+    const l = LEVELS.find((x) => x.key === SORTER[+e.target.value].level)
+    const own = names[l.key] ? ` On your crew that's <b>${esc(names[l.key])}</b>.` : ''
+    who.innerHTML = `<p class="flag flag--ok">That belongs to the <b>${l.role.toLowerCase()}</b>, who owns the <b>${l.zone.toLowerCase()}</b>.${own} If someone above that level is fixing it, they are working out of their zone, and their own zone is going unowned.</p>`
+  })
+  const f = app.querySelector('#f')
+  const poster = app.querySelector('#poster')
+  const drawPoster = () => {
+    const d = Object.fromEntries(new FormData(f))
+    LEVELS.forEach((l) => (names[l.key] = d[l.key]))
+    save('ts:names', names); save('ts:plant', d.plant)
+    poster.innerHTML = `<h1>${esc(d.plant || 'Who owns what')}</h1><p class="poster__sub">Everyone knows their time zone. Stay in it, and the floor runs.</p>
+      ${LEVELS.map((l) => `<div class="poster__row"><div class="poster__z">${l.zone}</div><div><h2>${names[l.key] ? esc(names[l.key]) + ' <span>' + (/,| and | & /.test(names[l.key]) ? 'own' : 'owns') + ' the ' + l.zone.toLowerCase() + '</span>' : l.role + 's <span>own the ' + l.zone.toLowerCase() + '</span>'}</h2><p>${l.role}. ${l.owns}</p></div></div>`).join('')}
+      <p class="poster__foot">Operation TimeScale &middot; tools.operationslaunchpad.com</p>`
+  }
+  f.addEventListener('input', drawPoster)
+  app.querySelector('#print').onclick = () => { drawPoster(); document.body.dataset.print = 'poster'; window.print(); delete document.body.dataset.print }
+  drawPoster()
+}
+
+// ---------- self-check ----------
+function viewSelfcheck() {
+  let level = load('sc:level', 'minutes')
+  let scores = {}
+  app.innerHTML = `${head('selfcheck')}
+  <div class="panel">
+    <div class="tabs noprint" id="tabs">${LEVELS.map((l) => `<button class="tab ${l.key === level ? 'on' : ''}" data-l="${l.key}">${l.role}<small>${l.zone}</small></button>`).join('')}</div>
+    <div id="q"></div>
+  </div>
+  <div class="panel" id="hist"></div>`
+  const q = app.querySelector('#q')
+  const draw = () => {
+    scores = {}
+    const l = LEVELS.find((x) => x.key === level)
+    q.innerHTML = `<h2 class="h3">${l.role}: owns the ${l.zone.toLowerCase()}</h2>
+      <p class="muted">${l.owns} Score each one honestly. 1 = not at all, 5 = every time. Don't grade on a curve.</p>
+      <ol class="qs">${l.prompts.map((p, i) => `<li><p>${p}</p><div class="scale" data-q="${i}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}">${n}</button>`).join('')}</div></li>`).join('')}</ol>
+      <label>Notes for tomorrow<textarea id="note" rows="2" placeholder="The one thing you'll do differently"></textarea></label>
+      <div id="res"></div>`
+    q.querySelectorAll('.scale').forEach((s) => s.addEventListener('click', (e) => {
+      const n = +e.target.dataset.n
+      if (!n) return
+      scores[s.dataset.q] = n
+      s.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.n === n))
+      result()
+    }))
+  }
+  const result = () => {
+    const l = LEVELS.find((x) => x.key === level)
+    const done = Object.keys(scores).length
+    const res = q.querySelector('#res')
+    if (done < 5) { res.innerHTML = `<p class="muted">${5 - done} to go.</p>`; return }
+    const total = Object.values(scores).reduce((a, b) => a + b, 0)
+    const low = l.prompts[+Object.entries(scores).sort((a, b) => a[1] - b[1])[0][0]]
+    const msg = total >= 21 ? ['ok', 'Solid. You are in your zone. Keep the oil changes coming.']
+      : total >= 15 ? ['warn', `Some drift. Pick your lowest score and fix that one this week: "${low}"`]
+        : ['warn', `You are working outside your zone. Start with: "${low}" Then ask who should own the work that's pulling you away.`]
+    res.innerHTML = `<p class="big">${total}<span> / 25</span></p><p class="flag flag--${msg[0]}">${esc(msg[1])}</p>
+      <div class="noprint"><button class="btn" id="log">Save to my history</button> <button class="btn btn--ghost" id="print">Print</button></div>`
+    res.querySelector('#print').onclick = () => window.print()
+    res.querySelector('#log').onclick = (e) => {
+      const h = load('sc:hist', [])
+      h.unshift({ d: new Date().toISOString().slice(0, 10), l: level, s: total, n: q.querySelector('#note').value.slice(0, 200) })
+      save('sc:hist', h.slice(0, 50))
+      e.target.textContent = 'Saved'; e.target.disabled = true
+      hist()
+    }
+  }
+  const hist = () => {
+    const h = load('sc:hist', [])
+    const el = app.querySelector('#hist')
+    if (!h.length) { el.innerHTML = `<h2 class="h3">History</h2><p class="muted">Saved checks show up here, in this browser only. Weekly for operators, leads, and supervisors. Monthly for plant managers and GMs.</p>`; return }
+    el.innerHTML = `<div class="between"><h2 class="h3">History</h2><button class="link noprint" id="clear">Clear</button></div>
+      <div class="tablewrap"><table class="t"><thead><tr><th>Date</th><th>Level</th><th>Score</th><th>Note</th></tr></thead><tbody>
+      ${h.map((r) => `<tr><td class="mono">${r.d}</td><td>${LEVELS.find((x) => x.key === r.l)?.role || ''}</td><td class="mono">${r.s}/25</td><td>${esc(r.n)}</td></tr>`).join('')}</tbody></table></div>`
+    el.querySelector('#clear').onclick = () => { if (confirm('Clear all saved self-checks in this browser?')) { save('sc:hist', []); hist() } }
+  }
+  app.querySelector('#tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-l]')
+    if (!b) return
+    level = b.dataset.l; save('sc:level', level)
+    app.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t === b))
+    draw()
+  })
+  draw()
+  hist()
+}
+
+// ---------- router ----------
+const ROUTES = { '': viewHome, bands: viewBands, criteria: viewCriteria, compa: viewCompa, turnover: viewTurnover, timescale: viewTimescale, selfcheck: viewSelfcheck }
+function route() {
+  const path = location.hash.replace(/^#\/?/, '')
+  const view = ROUTES[path] || viewHome
+  const t = TOOLS.find((x) => x.path === path)
+  document.body.dataset.book = t ? t.book : ''
+  document.title = t ? `${t.title} | Free PayScale & TimeScale Toolkit` : 'Free PayScale & TimeScale Toolkit | Operations Launchpad'
+  view()
+  window.scrollTo(0, 0)
+}
+window.addEventListener('hashchange', route)
+route()
