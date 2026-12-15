@@ -1,5 +1,6 @@
 import './style.css'
 import { CRITERIA_RULES, CRITERIA_LIBRARY, LEVELS, SORTER } from './data.js'
+import { initAnalytics, trackPageview, trackEvent } from './analytics.js'
 
 // ---------- helpers ----------
 const app = document.getElementById('app')
@@ -37,7 +38,7 @@ function viewHome() {
       <h3>${t.title}</h3><p>${t.blurb}</p><span class="card__go">Open &rarr;</span></a>`
   app.innerHTML = `
   <section class="hero">
-    <p class="eyebrow">Free. No login. Nothing leaves your browser.</p>
+    <p class="eyebrow">Free. No login. What you type in the tools stays in your browser.</p>
     <h1 class="hero__h">PayScale &amp; TimeScale<br><span>Toolkit</span></h1>
     <p class="hero__p">The working tools from the Operations Series. Build a pay ladder people can see, stop arguing about raises, and get every leader working in the right time zone. Plain math, plain checklists, printable for the breakroom wall.</p>
   </section>
@@ -48,7 +49,64 @@ function viewHome() {
   <section class="group">
     <div class="group__head"><h2 class="h2 time">TimeScale</h2><p>Operators own the minutes. GMs own the months. Everyone in between knows theirs.</p></div>
     <div class="grid">${TOOLS.filter((t) => t.book === 'time').map(card).join('')}</div>
+  </section>
+  <section class="signup noprint">
+    <div class="signup__text">
+      <h2 class="h3">Email me the toolkit</h2>
+      <p class="muted">Optional. Leave your email and Bradly will send you the toolkit link. Every tool works the same without it.</p>
+    </div>
+    <form class="signup__form" id="signup" novalidate>
+      <div class="row">
+        <label>Name <small>Optional</small><input name="name" type="text" autocomplete="name" maxlength="100" /></label>
+        <label>Email <small>Required</small><input name="email" type="email" autocomplete="email" required maxlength="200" /></label>
+      </div>
+      <div class="hp" aria-hidden="true"><label>Leave this empty<input name="_honey" type="text" tabindex="-1" autocomplete="off" /></label></div>
+      <button class="btn" type="submit">Email me the toolkit</button>
+      <p class="fine" id="signup-msg" role="status" aria-live="polite"></p>
+      <p class="fine">Your name and email go to Bradly Tabor. Nothing you type in the tools is sent.</p>
+    </form>
   </section>`
+  signup(app.querySelector('#signup'))
+}
+
+// ---------- optional sign-up ----------
+const SIGNUP_URL = 'https://formsubmit.co/ajax/2n0avbrj@mail.grokbot.com'
+function signup(form) {
+  const msg = form.querySelector('#signup-msg')
+  const btn = form.querySelector('button')
+  const f = form.elements
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const name = f.name.value.trim()
+    const email = f.email.value.trim()
+    if (!f.email.checkValidity() || !email) { msg.textContent = 'Please enter a valid email address.'; f.email.focus(); return }
+    trackEvent('signup-toolkit-email')
+    btn.disabled = true
+    msg.textContent = 'Sending...'
+    const utm = new URLSearchParams(location.search).get('utm_source')
+    try {
+      const res = await fetch(SIGNUP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          name,
+          email,
+          source: utm || document.referrer || 'direct',
+          page: location.href,
+          _subject: 'New toolkit sign-up: PayScale & TimeScale Toolkit',
+          _template: 'table',
+          _captcha: 'false',
+          _honey: f._honey.value,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || String(data.success) === 'false') throw new Error(data.message || res.status)
+      form.innerHTML = `<p class="flag flag--ok" role="status">Thanks${name ? ', ' + esc(name) : ''}. Bradly has your email and will send you the toolkit link. The tools above are ready whenever you are.</p>`
+    } catch {
+      msg.textContent = 'That did not go through. Please try again in a minute. The tools above still work without signing up.'
+      btn.disabled = false
+    }
+  })
 }
 
 // ---------- bands ----------
@@ -433,6 +491,8 @@ function route() {
   document.title = t ? `${t.title} | Free PayScale & TimeScale Toolkit` : 'Free PayScale & TimeScale Toolkit | Operations Launchpad'
   view()
   window.scrollTo(0, 0)
+  trackPageview()
 }
 window.addEventListener('hashchange', route)
+initAnalytics()
 route()
