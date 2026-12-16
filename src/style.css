@@ -221,3 +221,7 @@ input:focus, select:focus, textarea:focus, [contenteditable]:focus { outline: 2p
 .mv__btns .btn { margin: 0 8px 12px 0; }
 #pos input[data-k="name"] { min-width: 160px; }
 .ladder td:nth-child(2) { white-space: nowrap; }
+/* criteria library: role and tier buttons */
+.crit__btns .btn { margin: 4px 0 4px 6px; }
+.tier__btns .btn { margin: 0 8px 8px 0; }
+.crit__btns [hidden] { display: none; }

@@ -7,7 +7,7 @@ Live URL: https://www.operationslaunchpad.com/tools/ (served by the main site on
 ## Tools
 - **Pay Band & Tier Builder** (`#/bands`): market median, spread, and tiers give you a band and tier rates, with step-size and percentile checks plus a stacking pay sheet. Math from *Operations PayScale* ch. 2.
 - **Machine Pay Ladder** (`#/machines`): entry pay and top pay for one machine, its positions listed easiest to hardest, and the range split into A, B, C (2 to 5) tiers per position at an even % step. Market medians per position show the gap; a market move % shifts the whole ladder (Apply makes it the new entry and top), and Fit to market sets entry and top so the first and last positions' middles land on their medians. Several machines can be saved. Book basis: *Operations PayScale* ch. 2 and the yearly market check.
-- **Tier Checklist Library** (`#/criteria`): editable, printable starter checklists for 7 roles (ch. 3).
+- **Tier Checklist Library** (`#/criteria`): editable, printable starter checklists for 7 roles (ch. 3). Visitors can add, rename and delete their own roles (`crit:custom` holds the names) and add pay tiers up to E.
 - **Crew Pay Check** (`#/compa`): compa-ratio per person, underpaid/on-target/over buckets, cost to fix (ch. 2, 5).
 - **Turnover Cost & Payroll Guardrail** (`#/turnover`) (ch. 6).
 - **Time Zone Map** (`#/timescale`): the five zones, a "whose problem is it" sorter, and a printable wall one-pager (*Operations TimeScale* ch. 1).

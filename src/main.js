@@ -18,7 +18,7 @@ const HOURS = 2080
 const TOOLS = [
   { path: 'bands', book: 'pay', title: 'Pay Band & Tier Builder', blurb: 'Put in the market wage for a job. Get a band, 3 to 5 tiers, and a warning if the steps are too small to feel.' },
   { path: 'machines', book: 'pay', title: 'Machine Pay Ladder', blurb: 'Set entry and top pay for one machine, list its positions, and get A, B, C rates for each. Then move the whole ladder to market.' },
-  { path: 'criteria', book: 'pay', title: 'Tier Checklist Library', blurb: 'Starter checklists for seven shop roles. Edit every line to fit your machines, then print and post it.' },
+  { path: 'criteria', book: 'pay', title: 'Tier Checklist Library', blurb: 'Starter checklists for seven shop roles. Add your own roles and pay tiers, edit every line to fit your machines, then print and post it.' },
   { path: 'compa', book: 'pay', title: 'Crew Pay Check', blurb: 'Wage divided by tier rate, one person at a time. See who is underpaid, on target, or over, before you announce anything.' },
   { path: 'turnover', book: 'pay', title: 'Turnover Cost & Payroll Guardrail', blurb: 'What quitting really costs you each year, and whether a fully loaded ladder still fits your revenue.' },
   { path: 'timescale', book: 'time', title: 'Time Zone Map', blurb: 'Who owns the minutes, hours, days, weeks, and months. Sort a problem to its owner and print a one-pager for the wall.' },
@@ -380,7 +380,7 @@ function viewMachines() {
       <p class="big">${usd((max - entry) * k)}/hr <span>of career on one machine, from the first day to mastering the top job. About ${usd0((max - entry) * k * HOURS)} a year.</span></p>
       ${flags.map(([c, t]) => `<p class="flag flag--${c}">${t}</p>`).join('')}
       <div class="noprint"><button class="btn btn--ghost" id="print" type="button">Print</button></div>
-      <p class="fine">Each tier is earned by checklist, not by time served. Build the checklists in the Tier Checklist Library.</p>`
+      <p class="fine">Positions never overlap, on purpose. The top of one position sits just under the bottom of the next, so the way to more money is reaching for the next position. Each tier is earned by checklist, not by time served. Build the checklists in the Tier Checklist Library.</p>`
     out.querySelector('#print').onclick = () => window.print()
 
     // market check
@@ -456,34 +456,84 @@ function viewMachines() {
 
 // ---------- criteria ----------
 function viewCriteria() {
-  const roles = Object.keys(CRITERIA_LIBRARY)
-  let role = load('crit:role', roles[0])
-  if (!roles.includes(role)) role = roles[0]
+  // Built-in roles come from the book. Roles the visitor adds live in
+  // 'crit:custom' (names). Every role's lines live in 'crit:<role>' as
+  // { B: [...], C: [...], D: [...] }. Tier A is the start tier with no lines.
+  // A role can have tiers B up to E; the top one is the mastery tier.
+  const BUILT = Object.keys(CRITERIA_LIBRARY)
+  const MAX_TIER = 'E'
+  const custom = () => load('crit:custom', []).filter((r) => typeof r === 'string' && r && !BUILT.includes(r))
+  const allRoles = () => [...BUILT, ...custom()]
+  let role = load('crit:role', BUILT[0])
+  if (!allRoles().includes(role)) role = BUILT[0]
+  const isCustom = () => !BUILT.includes(role)
+  const blank = () => ({ B: [''], C: [''], D: [''] })
+  const getData = () => {
+    const d = load('crit:' + role, null) || (isCustom() ? blank() : CRITERIA_LIBRARY[role])
+    return d && typeof d === 'object' ? d : blank()
+  }
+  const tiersOf = (d) => TIER.slice(1, TIER.indexOf(MAX_TIER) + 1).filter((t) => Array.isArray(d[t]))
+
   app.innerHTML = `${head('criteria')}
   <div class="panel rules"><h2 class="h3">Five rules for a line that holds up</h2>
     <ol>${CRITERIA_RULES.map(([a, b]) => `<li><b>${a}</b> ${b}</li>`).join('')}</ol></div>
   <div class="panel">
     <div class="between noprint">
-      <label class="inline">Role <select id="role">${roles.map((r) => `<option ${r === role ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-      <div><button class="btn btn--ghost" id="reset">Reset this role</button> <button class="btn" id="print">Print</button></div>
+      <label class="inline">Role <select id="role"></select></label>
+      <div class="crit__btns">
+        <button class="btn btn--ghost" id="newrole" type="button">+ New role</button>
+        <button class="btn btn--ghost" id="rename" type="button">Rename</button>
+        <button class="btn btn--ghost" id="reset" type="button"></button>
+        <button class="btn" id="print" type="button">Print</button>
+      </div>
     </div>
     <p class="muted noprint">Click any line to rewrite it for your plant. Edits save in this browser. A line you copied without adapting is a line you can't defend when someone fails it.</p>
+    <p class="fine noprint" id="crit-msg" role="status" aria-live="polite"></p>
     <div id="tiers"></div>
   </div>`
   const tiersEl = app.querySelector('#tiers')
+  const pick = app.querySelector('#role')
+  const msg = app.querySelector('#crit-msg')
+  const resetBtn = app.querySelector('#reset')
+  const renameBtn = app.querySelector('#rename')
+
   const draw = () => {
-    const data = load('crit:' + role, CRITERIA_LIBRARY[role])
+    pick.innerHTML = `<optgroup label="From the book">${BUILT.map((r) => `<option ${r === role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</optgroup>`
+      + (custom().length ? `<optgroup label="Your roles">${custom().map((r) => `<option ${r === role ? 'selected' : ''}>${esc(r)}</option>`).join('')}</optgroup>` : '')
+    resetBtn.textContent = isCustom() ? 'Delete role' : 'Reset this role'
+    renameBtn.hidden = !isCustom()
+    const data = getData()
+    const tiers = tiersOf(data)
+    const top = tiers.at(-1)
     tiersEl.innerHTML = `<h2 class="h3 printonly">${esc(role)}: tier checklist</h2>
       <div class="tier"><h3><span class="pill">Tier A</span> Start</h3><p class="muted">Hired in and learning the job. Pays the band floor.</p></div>
-      ${['B', 'C', 'D'].map((t) => `<div class="tier" data-t="${t}"><h3><span class="pill">Tier ${t}</span> ${t === 'D' ? 'Mastery' : 'Earning'}</h3>
+      ${tiers.map((t) => `<div class="tier" data-t="${t}"><h3><span class="pill">Tier ${t}</span> ${t === top ? 'Mastery' : 'Earning'}</h3>
         <ul class="checks">${data[t].map((l) => `<li><span class="box"></span><span class="line" contenteditable="true" spellcheck="true">${esc(l)}</span></li>`).join('')}</ul>
-        <button class="link noprint" data-addline="${t}">+ Add a line</button></div>`).join('')}
-      <p class="fine">A tier should take a motivated person 6 to 18 months. Evidence for every line goes in the file with three signatures: employee, trainer, verifier.</p>`
+        <button class="link noprint" type="button" data-addline="${t}">+ Add a line</button></div>`).join('')}
+      <div class="noprint tier__btns">
+        ${top !== MAX_TIER ? `<button class="btn btn--ghost" type="button" id="addtier">+ Add pay tier ${TIER[TIER.indexOf(top) + 1]}</button>` : ''}
+        ${tiers.length > 2 ? `<button class="btn btn--ghost" type="button" id="droptier">Remove tier ${top}</button>` : ''}
+      </div>
+      <p class="fine">A tier should take a motivated person 6 to 18 months. Evidence for every line goes in the file with three signatures: employee, trainer, verifier. Three to five tiers per position is the range; four is the sweet spot.</p>`
+    const at = tiersEl.querySelector('#addtier')
+    if (at) at.onclick = () => { persist(); const d = getData(); d[TIER[TIER.indexOf(tiersOf(d).at(-1)) + 1]] = ['']; save('crit:' + role, d); draw(); [...tiersEl.querySelectorAll('.tier[data-t] .line')].at(-1)?.focus() }
+    const dt = tiersEl.querySelector('#droptier')
+    if (dt) dt.onclick = () => {
+      persist(); const d = getData(); const t = tiersOf(d).at(-1)
+      if (d[t].some(Boolean) && !confirm(`Remove Tier ${t} and its ${d[t].filter(Boolean).length} line(s)?`)) return
+      delete d[t]; save('crit:' + role, d); draw()
+    }
   }
   const persist = () => {
     const data = {}
     tiersEl.querySelectorAll('.tier[data-t]').forEach((el) => { data[el.dataset.t] = [...el.querySelectorAll('.line')].map((x) => x.textContent.trim()).filter(Boolean) })
     save('crit:' + role, data)
+  }
+  const askName = (text, current = '') => {
+    const n = (prompt(text, current) || '').trim().slice(0, 60)
+    if (!n) return ''
+    if (allRoles().some((r) => r.toLowerCase() === n.toLowerCase()) && n.toLowerCase() !== current.toLowerCase()) { msg.textContent = `There is already a role called ${n}.`; return '' }
+    return n
   }
   tiersEl.addEventListener('input', persist)
   tiersEl.addEventListener('click', (e) => {
@@ -494,8 +544,32 @@ function viewCriteria() {
     ul.lastElementChild.querySelector('.line').focus()
   })
   tiersEl.addEventListener('focusout', persist)
-  app.querySelector('#role').onchange = (e) => { role = e.target.value; save('crit:role', role); draw() }
-  app.querySelector('#reset').onclick = () => { localStorage.removeItem(KEY + 'crit:' + role); draw() }
+  pick.onchange = () => { role = pick.value; save('crit:role', role); msg.textContent = ''; draw() }
+  app.querySelector('#newrole').onclick = () => {
+    const n = askName('Name the new role, for example Corrugator operator or Shipping lead:')
+    if (!n) return
+    save('crit:custom', [...custom(), n]); save('crit:' + n, blank())
+    role = n; save('crit:role', role); msg.textContent = `${n} added. Write the lines for each tier.`; draw()
+    tiersEl.querySelector('.line')?.focus()
+  }
+  renameBtn.onclick = () => {
+    const n = askName('Rename this role:', role)
+    if (!n || n === role) return
+    persist(); const d = getData()
+    save('crit:custom', custom().map((r) => (r === role ? n : r)))
+    save('crit:' + n, d); localStorage.removeItem(KEY + 'crit:' + role)
+    role = n; save('crit:role', role); msg.textContent = 'Renamed.'; draw()
+  }
+  resetBtn.onclick = () => {
+    if (isCustom()) {
+      if (!confirm(`Delete ${role} and all its lines? This can't be undone, unless you have a backup.`)) return
+      save('crit:custom', custom().filter((r) => r !== role)); localStorage.removeItem(KEY + 'crit:' + role)
+      msg.textContent = `${role} deleted.`
+      role = BUILT[0]; save('crit:role', role); draw(); return
+    }
+    if (!confirm(`Put ${role} back to the book's starter lines? Your edits to this role will be lost.`)) return
+    localStorage.removeItem(KEY + 'crit:' + role); msg.textContent = ''; draw()
+  }
   app.querySelector('#print').onclick = () => window.print()
   draw()
 }
