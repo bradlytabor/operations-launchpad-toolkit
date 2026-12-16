@@ -1,6 +1,6 @@
 # Operations Toolkit (Free PayScale & TimeScale Toolkit)
 
-Free, zero-login tools from the Operations Series. Everything a visitor types into the tools stays in their own browser (localStorage). The only data that leaves the browser is the optional email sign-up and anonymous GoatCounter page counts (once turned on).
+Free, zero-login tools from the Operations Series. Everything a visitor types into the tools stays in their own browser (localStorage). The only data that leaves the browser is the name and email from the gate and anonymous GoatCounter page counts (once turned on).
 
 Live URL: https://www.operationslaunchpad.com/tools/ (served by the main site on Railway)
 
@@ -26,19 +26,21 @@ While the placeholder is in place, `count.js` is never loaded and no requests ar
 
 What gets counted:
 - **Pageviews per tool:** `/tools/` (home), `/tools/bands`, `/tools/criteria`, `/tools/compa`, `/tools/turnover`, `/tools/timescale`, `/tools/selfcheck`. The github.io backup shows up as `/operations-launchpad-toolkit/...`.
-- **Events:** `print-<tool>` (Print button or Ctrl+P, counted once per print) and `signup-toolkit-email` (sign-up form submitted).
+- **Events:** `print-<tool>` (Print button or Ctrl+P, counted once per print) and `signup-toolkit-email` (gate form submitted), `toolkit-backup` and `toolkit-restore`.
 - **Traffic sources:** GoatCounter's referrer report shows LinkedIn, Facebook, X and others automatically. To tag a link you post, add `utm_source`, for example `https://www.operationslaunchpad.com/tools/?utm_source=linkedin` or `...tools/?utm_source=facebook#/bands`.
 
-## Email sign-up
+## Email gate
 
-The home view has an optional "Email me the toolkit" box (name optional, email required) below the tool cards. Each sign-up is sent two places at once, and either one succeeding counts as success:
+Visitors see a "Get free access" screen first (name and email, both required). This applies to every link, including direct tool links like `#/bands`. On submit:
 
-1. **The lead list** on the cash site (`https://cash.operationslaunchpad.com/api/signup`, source `toolkit`). Brad reads it with the **OL Leads** desktop shortcut; see `Projects/Operations Launchpad/Leads/README.md`.
-2. **An email alert** through FormSubmit, described below.
+1. The name and email go to the lead list on the cash site (`https://cash.operationslaunchpad.com/api/signup`, source `toolkit`). Brad reads it with the **OL Leads** desktop shortcut; see `Projects/Operations Launchpad/Leads/README.md`.
+2. The browser remembers the visitor (localStorage key `opstk:v1:access`) and the toolkit opens right away, on the tool they asked for. They see the gate only once per browser.
 
-The FormSubmit part posts with `fetch` to FormSubmit (`https://formsubmit.co/ajax/2n0avbrj@mail.grokbot.com`), no account needed. Each sign-up arrives as an email with the subject "New toolkit sign-up: PayScale & TimeScale Toolkit" and includes the visitor's name, email, source (`utm_source` or referrer) and page URL. A hidden `_honey` field filters bots.
+If the lead list can't be reached (8 second timeout, server error, rate limit), the visitor still gets in, so the tools never look broken. Only a 400 "not a valid email" reply keeps them on the gate. A hidden `_honey` field filters bots. This is a soft gate: someone technical could skip it, which is fine for a free lead magnet.
 
-**One-time activation:** the very first submission makes FormSubmit send an activation email to that address. Click the link in it; after that, sign-ups are delivered. The box is hidden when printing, and the tools work the same whether or not anyone signs up.
+## Backup and restore
+
+The home view has a "Your saved work" box. **Download backup** saves every `opstk:v1:*` key (except the gate pass) to `operations-toolkit-backup-YYYY-MM-DD.json`. **Restore from backup** loads that file back, after a confirm, replacing what is saved in this browser. Same idea as the backup in the MPC Cash app.
 
 ## Run
 ```

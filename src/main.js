@@ -38,7 +38,7 @@ function viewHome() {
       <h3>${t.title}</h3><p>${t.blurb}</p><span class="card__go">Open &rarr;</span></a>`
   app.innerHTML = `
   <section class="hero">
-    <p class="eyebrow">Free. No login. What you type in the tools stays in your browser.</p>
+    <p class="eyebrow">Free. What you type in the tools stays in your browser.</p>
     <h1 class="hero__h">PayScale &amp; TimeScale<br><span>Toolkit</span></h1>
     <p class="hero__p">The working tools from the Operations Series. Build a pay ladder people can see, stop arguing about raises, and get every leader working in the right time zone. Plain math, plain checklists, printable for the breakroom wall.</p>
   </section>
@@ -50,80 +50,131 @@ function viewHome() {
     <div class="group__head"><h2 class="h2 time">TimeScale</h2><p>Operators own the minutes. GMs own the months. Everyone in between knows theirs.</p></div>
     <div class="grid">${TOOLS.filter((t) => t.book === 'time').map(card).join('')}</div>
   </section>
-  <section class="signup noprint">
-    <div class="signup__text">
-      <h2 class="h3">Email me the toolkit</h2>
-      <p class="muted">Optional. Leave your email and Bradly will send you the toolkit link. Every tool works the same without it.</p>
+  <section class="panel backup noprint" id="backup">
+    <div class="backup__text">
+      <h2 class="h3">Your saved work</h2>
+      <p class="muted">Everything you type in the tools saves by itself in this browser, on this computer. Nobody else sees it, us included. Download a backup to keep a copy, or to move your work to another computer or browser.</p>
     </div>
-    <form class="signup__form" id="signup" novalidate>
-      <div class="row">
-        <label>Name <small>Optional</small><input name="name" type="text" autocomplete="name" maxlength="100" /></label>
-        <label>Email <small>Required</small><input name="email" type="email" autocomplete="email" required maxlength="200" /></label>
-      </div>
-      <div class="hp" aria-hidden="true"><label>Leave this empty<input name="_honey" type="text" tabindex="-1" autocomplete="off" /></label></div>
-      <button class="btn" type="submit">Email me the toolkit</button>
-      <p class="fine" id="signup-msg" role="status" aria-live="polite"></p>
-      <p class="fine">Your name and email go to Bradly Tabor. Nothing you type in the tools is sent.</p>
-    </form>
+    <div class="backup__actions">
+      <button class="btn" type="button" id="bk-save">Download backup</button>
+      <button class="btn btn--ghost" type="button" id="bk-load">Restore from backup</button>
+      <input type="file" id="bk-file" accept=".json,application/json" hidden />
+      <p class="fine" id="bk-msg" role="status" aria-live="polite"></p>
+    </div>
   </section>`
-  signup(app.querySelector('#signup'))
+  backup(app.querySelector('#backup'))
 }
 
-// ---------- optional sign-up ----------
-// Each sign-up goes two places at once:
-//   1. the Operations Launchpad lead list on the cash site (email + source "toolkit"),
-//      read on Brad's PC with the OL Leads desktop shortcut
-//   2. FormSubmit, which emails the details (name, email, source, page) as an instant alert
-// Either one succeeding counts as success, so a hiccup at one never loses the sign-up.
+// ---------- email gate ----------
+// The toolkit opens after a visitor leaves a name and email. The browser then
+// remembers them, so they only see this once. The sign-up goes to the
+// Operations Launchpad lead list on the cash site (source "toolkit"), which
+// Brad reads with the OL Leads desktop shortcut.
+// If the lead list can't be reached, the visitor still gets in, so the tools
+// never look broken. Only a "that email is not valid" reply stops them.
+const ACCESS = 'access'
+let passed = false // also lets them in for this visit if the browser blocks saving
 const LEADLIST_URL = location.hostname === 'localhost'
   ? 'http://localhost:3100/api/signup'
   : 'https://cash.operationslaunchpad.com/api/signup'
-const SIGNUP_URL = 'https://formsubmit.co/ajax/2n0avbrj@mail.grokbot.com'
-function signup(form) {
-  const msg = form.querySelector('#signup-msg')
+function viewGate() {
+  const item = (t) => `<li class="gate__tool gate__tool--${t.book}"><span>${t.book === 'pay' ? 'PayScale' : 'TimeScale'}</span>${t.title}</li>`
+  app.innerHTML = `
+  <section class="hero gate">
+    <div class="gate__intro">
+      <p class="eyebrow">Free. Six working tools from the Operations Series.</p>
+      <h1 class="hero__h">PayScale &amp; TimeScale<br><span>Toolkit</span></h1>
+      <p class="hero__p">Build a pay ladder people can see, stop arguing about raises, and get every leader working in the right time zone. Plain math, plain checklists, printable for the breakroom wall.</p>
+      <ul class="gate__tools">${TOOLS.map(item).join('')}</ul>
+    </div>
+    <form class="panel gate__form" id="gate" novalidate>
+      <h2 class="h3">Get free access</h2>
+      <p class="muted">Enter your name and email and the toolkit opens right away.</p>
+      <label>Name<input name="name" type="text" autocomplete="name" maxlength="100" required /></label>
+      <label>Email<input name="email" type="email" autocomplete="email" maxlength="200" required /></label>
+      <div class="hp" aria-hidden="true"><label>Leave this empty<input name="_honey" type="text" tabindex="-1" autocomplete="off" /></label></div>
+      <button class="btn gate__btn" type="submit">Open the toolkit</button>
+      <p class="fine" id="gate-msg" role="status" aria-live="polite"></p>
+      <p class="fine">Your name and email go to Bradly Tabor. What you type in the tools stays in your browser and is never sent.</p>
+    </form>
+  </section>`
+  gate(app.querySelector('#gate'))
+}
+
+function gate(form) {
+  const msg = form.querySelector('#gate-msg')
   const btn = form.querySelector('button')
   const f = form.elements
   form.addEventListener('submit', async (e) => {
     e.preventDefault()
     const name = f.name.value.trim()
     const email = f.email.value.trim()
-    if (!f.email.checkValidity() || !email) { msg.textContent = 'Please enter a valid email address.'; f.email.focus(); return }
-    trackEvent('signup-toolkit-email')
+    if (!name) { msg.textContent = 'Please enter your name.'; f.name.focus(); return }
+    if (!email || !f.email.checkValidity()) { msg.textContent = 'Please enter a valid email address.'; f.email.focus(); return }
     btn.disabled = true
-    msg.textContent = 'Sending...'
-    const utm = new URLSearchParams(location.search).get('utm_source')
-    const toList = fetch(LEADLIST_URL, {
-      method: 'POST',
-      body: new URLSearchParams({ email, source: 'toolkit', website: f._honey.value }),
-    }).then(async (res) => {
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok || !data.ok) throw new Error(data.error || res.status)
-    })
-    const toEmail = fetch(SIGNUP_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        name,
-        email,
-        source: utm || document.referrer || 'direct',
-        page: location.href,
-        _subject: 'New toolkit sign-up: PayScale & TimeScale Toolkit',
-        _template: 'table',
-        _captcha: 'false',
-        _honey: f._honey.value,
-      }),
-    }).then(async (res) => {
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok || String(data.success) === 'false') throw new Error(data.message || res.status)
-    })
-    const [list, mail] = await Promise.allSettled([toList, toEmail])
-    if (list.status === 'fulfilled' || mail.status === 'fulfilled') {
-      form.innerHTML = `<p class="flag flag--ok" role="status">Thanks${name ? ', ' + esc(name) : ''}. Bradly has your email and will send you the toolkit link. The tools above are ready whenever you are.</p>`
-    } else {
-      msg.textContent = 'That did not go through. Please try again in a minute. The tools above still work without signing up.'
-      btn.disabled = false
-    }
+    msg.textContent = 'Opening...'
+    let bad = ''
+    try {
+      const ctl = new AbortController()
+      const timer = setTimeout(() => ctl.abort(), 8000)
+      const res = await fetch(LEADLIST_URL, {
+        method: 'POST',
+        body: new URLSearchParams({ name, email, source: 'toolkit', website: f._honey.value }),
+        signal: ctl.signal,
+      })
+      clearTimeout(timer)
+      if (res.status === 400) bad = (await res.json().catch(() => ({}))).error || 'Please enter a valid email address.'
+    } catch { /* lead list unreachable: let them in anyway */ }
+    if (bad) { msg.textContent = bad; btn.disabled = false; f.email.focus(); return }
+    trackEvent('signup-toolkit-email')
+    passed = true
+    save(ACCESS, { name, email, at: new Date().toISOString() })
+    route()
   })
+}
+
+// ---------- backup and restore ----------
+// Saves every tool's data (everything under the opstk key prefix, except the
+// gate pass) to a JSON file on the visitor's computer, and loads it back.
+const BACKUP_APP = 'operations-launchpad-toolkit'
+const toolKeys = () => Object.keys(localStorage).filter((k) => k.startsWith(KEY) && k !== KEY + ACCESS)
+function backup(box) {
+  const msg = box.querySelector('#bk-msg')
+  const file = box.querySelector('#bk-file')
+  box.querySelector('#bk-save').onclick = () => {
+    const keys = toolKeys()
+    if (!keys.length) { msg.textContent = 'Nothing saved yet. Use a tool first, then come back here.'; return }
+    const data = Object.fromEntries(keys.map((k) => [k.slice(KEY.length), localStorage.getItem(k)]))
+    const blob = new Blob([JSON.stringify({ app: BACKUP_APP, version: 1, saved: new Date().toISOString(), data }, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `operations-toolkit-backup-${new Date().toISOString().slice(0, 10)}.json`
+    document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    msg.textContent = 'Backup downloaded. Keep that file somewhere safe.'
+    trackEvent('toolkit-backup')
+  }
+  box.querySelector('#bk-load').onclick = () => { file.value = ''; file.click() }
+  file.onchange = async () => {
+    const f = file.files[0]
+    if (!f) return
+    let parsed
+    try { parsed = JSON.parse(await f.text()) } catch { parsed = null }
+    if (!parsed || parsed.app !== BACKUP_APP || !parsed.data || typeof parsed.data !== 'object') {
+      msg.textContent = 'That file is not a Toolkit backup. Pick the .json file you downloaded from this page.'
+      return
+    }
+    const entries = Object.entries(parsed.data).filter(([k, v]) => k !== ACCESS && typeof v === 'string')
+    if (!confirm(`Restore the backup from ${String(parsed.saved || '').slice(0, 10) || 'that file'}? It replaces what is saved in the tools on this computer now.`)) return
+    try {
+      toolKeys().forEach((k) => localStorage.removeItem(k))
+      entries.forEach(([k, v]) => localStorage.setItem(KEY + k, v))
+      msg.textContent = `Restored. ${entries.length} saved item${entries.length === 1 ? '' : 's'} loaded. Open any tool to see your work.`
+      trackEvent('toolkit-restore')
+    } catch {
+      msg.textContent = 'Could not restore. This browser may be out of storage space.'
+    }
+  }
 }
 
 // ---------- bands ----------
@@ -506,7 +557,8 @@ function route() {
   const t = TOOLS.find((x) => x.path === path)
   document.body.dataset.book = t ? t.book : ''
   document.title = t ? `${t.title} | Free PayScale & TimeScale Toolkit` : 'Free PayScale & TimeScale Toolkit | Operations Launchpad'
-  view()
+  if (passed || load(ACCESS, null)) view()
+  else { document.body.dataset.book = ''; viewGate() }
   window.scrollTo(0, 0)
   trackPageview()
 }
