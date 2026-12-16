@@ -6,6 +6,7 @@ Live URL: https://www.operationslaunchpad.com/tools/ (served by the main site on
 
 ## Tools
 - **Pay Band & Tier Builder** (`#/bands`): market median, spread, and tiers give you a band and tier rates, with step-size and percentile checks plus a stacking pay sheet. Math from *Operations PayScale* ch. 2.
+- **Machine Pay Ladder** (`#/machines`): entry pay and top pay for one machine, its positions listed easiest to hardest, and the range split into A, B, C (2 to 5) tiers per position at an even % step. Market medians per position show the gap; a market move % shifts the whole ladder (Apply makes it the new entry and top), and Fit to market sets entry and top so the first and last positions' middles land on their medians. Several machines can be saved. Book basis: *Operations PayScale* ch. 2 and the yearly market check.
 - **Tier Checklist Library** (`#/criteria`): editable, printable starter checklists for 7 roles (ch. 3).
 - **Crew Pay Check** (`#/compa`): compa-ratio per person, underpaid/on-target/over buckets, cost to fix (ch. 2, 5).
 - **Turnover Cost & Payroll Guardrail** (`#/turnover`) (ch. 6).
@@ -25,7 +26,7 @@ Free, privacy friendly, no cookies. Off until a site code is set.
 While the placeholder is in place, `count.js` is never loaded and no requests are sent. If an ad blocker stops GoatCounter, the tools keep working.
 
 What gets counted:
-- **Pageviews per tool:** `/tools/` (home), `/tools/bands`, `/tools/criteria`, `/tools/compa`, `/tools/turnover`, `/tools/timescale`, `/tools/selfcheck`. The github.io backup shows up as `/operations-launchpad-toolkit/...`.
+- **Pageviews per tool:** `/tools/` (home), `/tools/bands`, `/tools/machines`, `/tools/criteria`, `/tools/compa`, `/tools/turnover`, `/tools/timescale`, `/tools/selfcheck`. The github.io backup shows up as `/operations-launchpad-toolkit/...`.
 - **Events:** `print-<tool>` (Print button or Ctrl+P, counted once per print) and `signup-toolkit-email` (gate form submitted), `toolkit-backup` and `toolkit-restore`.
 - **Traffic sources:** GoatCounter's referrer report shows LinkedIn, Facebook, X and others automatically. To tag a link you post, add `utm_source`, for example `https://www.operationslaunchpad.com/tools/?utm_source=linkedin` or `...tools/?utm_source=facebook#/bands`.
 

@@ -17,6 +17,7 @@ const HOURS = 2080
 
 const TOOLS = [
   { path: 'bands', book: 'pay', title: 'Pay Band & Tier Builder', blurb: 'Put in the market wage for a job. Get a band, 3 to 5 tiers, and a warning if the steps are too small to feel.' },
+  { path: 'machines', book: 'pay', title: 'Machine Pay Ladder', blurb: 'Set entry and top pay for one machine, list its positions, and get A, B, C rates for each. Then move the whole ladder to market.' },
   { path: 'criteria', book: 'pay', title: 'Tier Checklist Library', blurb: 'Starter checklists for seven shop roles. Edit every line to fit your machines, then print and post it.' },
   { path: 'compa', book: 'pay', title: 'Crew Pay Check', blurb: 'Wage divided by tier rate, one person at a time. See who is underpaid, on target, or over, before you announce anything.' },
   { path: 'turnover', book: 'pay', title: 'Turnover Cost & Payroll Guardrail', blurb: 'What quitting really costs you each year, and whether a fully loaded ladder still fits your revenue.' },
@@ -82,7 +83,7 @@ function viewGate() {
   app.innerHTML = `
   <section class="hero gate">
     <div class="gate__intro">
-      <p class="eyebrow">Free. Six working tools from the Operations Series.</p>
+      <p class="eyebrow">Free. Seven working tools from the Operations Series.</p>
       <h1 class="hero__h">PayScale &amp; TimeScale<br><span>Toolkit</span></h1>
       <p class="hero__p">Build a pay ladder people can see, stop arguing about raises, and get every leader working in the right time zone. Plain math, plain checklists, printable for the breakroom wall.</p>
       <ul class="gate__tools">${TOOLS.map(item).join('')}</ul>
@@ -267,6 +268,190 @@ function viewBands() {
   f.addEventListener('submit', (e) => e.preventDefault())
   render()
   renderSheet()
+}
+
+// ---------- machine pay ladder ----------
+// One machine, one ladder: entry pay at the bottom rung of the first position,
+// top pay at the last rung of the last position, every rung between spaced by
+// the same percentage. Each position gets its own tiers (A, B, C...).
+// A market move shifts the whole ladder by one percentage, floors too.
+// "Fit to market" re-picks entry and top pay so the first and last positions'
+// middle rates land on their market medians.
+function ladderCalc({ entry, max, positions, tiers }) {
+  const n = positions.length * tiers
+  if (!(entry > 0) || !(max > entry) || n < 2) return null
+  const r = Math.pow(max / entry, 1 / (n - 1))
+  const rate = (k) => entry * Math.pow(r, k)
+  const mid = (p) => entry * Math.pow(r, p * tiers + (tiers - 1) / 2)
+  return { r, step: (r - 1) * 100, rate, mid, n }
+}
+const MACHINE_DEFAULT = () => ({
+  name: 'Flexo folder-gluer', entry: 16, max: 30, tiers: 3, move: 0,
+  positions: [
+    { name: 'Helper', median: 17.75 },
+    { name: 'Feeder / 2nd hand', median: 22.5 },
+    { name: 'Operator', median: 28.4 },
+  ],
+})
+
+function viewMachines() {
+  let list = load('machines', null)
+  if (!Array.isArray(list) || !list.length) list = [MACHINE_DEFAULT()]
+  let cur = Math.min(Math.max(0, +load('machines:cur', 0) || 0), list.length - 1)
+  const m = () => list[cur]
+  const persist = () => { save('machines', list); save('machines:cur', cur) }
+
+  app.innerHTML = `${head('machines')}
+  <div class="panel noprint">
+    <div class="between">
+      <label class="inline">Machine <select id="pick"></select></label>
+      <div><button class="btn btn--ghost" id="new" type="button">+ New machine</button> <button class="btn btn--ghost" id="del" type="button">Delete machine</button></div>
+    </div>
+  </div>
+  <div class="two">
+    <form class="panel noprint" id="f" autocomplete="off">
+      <label>Machine name<input name="name"></label>
+      <div class="row">
+        <label>Entry pay $/hr <small>What a brand-new person starts at on this machine</small><input name="entry" inputmode="decimal"></label>
+        <label>Top pay $/hr <small>The most the top position pays, fully mastered</small><input name="max" inputmode="decimal"></label>
+      </div>
+      <label>Tiers in each position <small>3 gives every position an A, B and C</small>
+        <select name="tiers">${[2, 3, 4, 5].map((n) => `<option value="${n}">${n} (${TIER.slice(0, n).join(', ')})</option>`).join('')}</select></label>
+      <p class="sub">Positions on this machine</p>
+      <p class="muted" style="margin:0 0 8px">Easiest to learn at the top, hardest at the bottom. Market median is optional: the middle of the market for a fully competent person in that job, from bls.gov/oes or your state labor office.</p>
+      <div class="tablewrap"><table class="t t--edit"><thead><tr><th>Position</th><th>Market median $/hr</th><th></th></tr></thead><tbody id="pos"></tbody></table></div>
+      <button class="btn btn--ghost" id="addpos" type="button">+ Add position</button>
+    </form>
+    <div class="panel" id="out"></div>
+  </div>
+  <div class="panel" id="mkt"></div>`
+
+  const f = app.querySelector('#f')
+  const posEl = app.querySelector('#pos')
+  const out = app.querySelector('#out')
+  const mkt = app.querySelector('#mkt')
+  const pick = app.querySelector('#pick')
+
+  const fill = () => {
+    pick.innerHTML = list.map((x, i) => `<option value="${i}" ${i === cur ? 'selected' : ''}>${esc(x.name || 'Machine ' + (i + 1))}</option>`).join('')
+    f.elements.name.value = m().name ?? ''
+    f.elements.entry.value = m().entry ?? ''
+    f.elements.max.value = m().max ?? ''
+    f.elements.tiers.value = String(m().tiers || 3)
+    drawPos()
+  }
+  const drawPos = () => {
+    posEl.innerHTML = m().positions.map((p, i) => `<tr data-i="${i}">
+      <td><input data-k="name" value="${esc(p.name)}" placeholder="Position"></td>
+      <td><input data-k="median" inputmode="decimal" value="${esc(p.median)}" placeholder="optional"></td>
+      <td><button class="x" type="button" data-del="${i}" aria-label="Remove position">&times;</button></td></tr>`).join('')
+    calc()
+  }
+
+  const calc = () => {
+    const M = m()
+    const positions = M.positions
+    const tiers = +M.tiers || 3
+    const entry = num(M.entry), max = num(M.max)
+    const L = ladderCalc({ entry, max, positions, tiers })
+    pick.options[cur] && (pick.options[cur].textContent = M.name || 'Machine ' + (cur + 1))
+    persist()
+    if (!positions.length) { out.innerHTML = `<p class="muted">Add at least one position.</p>`; mkt.innerHTML = ''; return }
+    if (!L) { out.innerHTML = `<p class="muted">Put in an entry pay and a top pay. Top pay has to be higher than entry.</p>`; mkt.innerHTML = ''; return }
+
+    const move = num(M.move)
+    const k = 1 + move / 100
+    const moved = move !== 0
+    const flags = []
+    if (L.step < 5) flags.push(['warn', `Each step is only ${pct(L.step)}. Under 5% gets eaten by the grocery bill. Use fewer tiers, fewer positions, or a wider gap between entry and top pay.`])
+    else if (L.step < 8) flags.push(['warn', `Each step is ${pct(L.step)}. Under 8% is hard to feel. Fewer tiers, or more room between entry and top pay, would make each step count.`])
+    else if (L.step > 15) flags.push(['warn', `Each step is ${pct(L.step)}. Over 15% gets hard to keep honoring. Add a tier or narrow the gap between entry and top pay.`])
+    else flags.push(['ok', `Each step is ${pct(L.step)}. Big enough to feel, small enough to keep honoring.`])
+
+    const rows = positions.map((p, pi) => TIER.slice(0, tiers).map((t, ti) => {
+      const kk = pi * tiers + ti, r = L.rate(kk)
+      return `<tr class="${ti === 0 && pi ? 'grp' : ''}"><td>${ti === 0 ? `<b>${esc(p.name || 'Position ' + (pi + 1))}</b>` : ''}</td>
+        <td><b>${t}</b>${kk === 0 ? ' <span class="muted">entry</span>' : kk === L.n - 1 ? ' <span class="muted">top</span>' : ''}</td>
+        <td class="mono">${usd(r)}</td>${moved ? `<td class="mono hot">${usd(r * k)}</td>` : ''}<td class="mono">${usd0((moved ? r * k : r) * HOURS)}</td><td class="mono">${kk ? '+' + usd((moved ? k : 1) * (r - L.rate(kk - 1))) : ''}</td></tr>`
+    }).join('')).join('')
+
+    out.innerHTML = `<div class="between"><h2 class="h3">${esc(M.name || 'Machine')}</h2><span class="muted mono">${usd(entry * k)} to ${usd(max * k)}</span></div>
+      <div class="tablewrap"><table class="t ladder"><thead><tr><th>Position</th><th>Tier</th><th>${moved ? 'Now' : 'Per hour'}</th>${moved ? `<th>After ${move > 0 ? '+' : ''}${pct(move)} move</th>` : ''}<th>Per year</th><th>Step up</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="big">${usd((max - entry) * k)}/hr <span>of career on one machine, from the first day to mastering the top job. About ${usd0((max - entry) * k * HOURS)} a year.</span></p>
+      ${flags.map(([c, t]) => `<p class="flag flag--${c}">${t}</p>`).join('')}
+      <div class="noprint"><button class="btn btn--ghost" id="print" type="button">Print</button></div>
+      <p class="fine">Each tier is earned by checklist, not by time served. Build the checklists in the Tier Checklist Library.</p>`
+    out.querySelector('#print').onclick = () => window.print()
+
+    // market check
+    const withM = positions.map((p, pi) => ({ p, pi, med: num(p.median), mid: L.mid(pi) })).filter((x) => x.med > 0)
+    const gaps = withM.map((x) => x.med / x.mid - 1)
+    const avg = gaps.length ? gaps.reduce((a, b) => a + b, 0) / gaps.length : 0
+    const sugg = Math.round(avg * 1000) / 10
+    const mflags = []
+    for (let i = 1; i < withM.length; i++) {
+      if (withM[i].med < withM[i - 1].med) mflags.push(['warn', `${esc(withM[i].p.name)} has a lower market median than ${esc(withM[i - 1].p.name)}. Check the order: harder jobs go lower on the list.`])
+    }
+    if (gaps.length >= 2 && Math.max(...gaps) - Math.min(...gaps) > 0.08) mflags.push(['warn', `The market gaps differ a lot from one position to the next. One move for the whole machine won't fix that. Try Fit to market, which sets entry and top pay from your first and last medians.`])
+    const canFit = withM.length >= 2 && withM[withM.length - 1].med > withM[0].med
+    mkt.innerHTML = `<h2 class="h3">Shift to the market</h2>
+      ${withM.length ? `<div class="tablewrap"><table class="t"><thead><tr><th>Position</th><th>Your middle</th><th>Market median</th><th>Gap</th></tr></thead><tbody>
+        ${withM.map((x, i) => `<tr><td><b>${esc(x.p.name || 'Position ' + (x.pi + 1))}</b></td><td class="mono">${usd(x.mid * k)}</td><td class="mono">${usd(x.med)}</td>
+          <td>${(() => { const g = x.med / (x.mid * k) - 1; const c = g > 0.03 ? 'under' : g < -0.03 ? 'over' : 'fit'; return Math.abs(g) < 0.005 ? '<span class="chip chip--fit">On the market</span>' : `<span class="chip chip--${c}">Market pays ${pct(Math.abs(g) * 100)} ${g > 0 ? 'more' : 'less'}</span>` })()}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="muted">Your middle is the center of that position's tiers. If the market pays more than your middle, you'll lose people to the shop down the road. If it pays less, you have room, or a position listed in the wrong order.</p>`
+      : `<p class="muted">Add market medians to the positions to see how this ladder compares and how far to move it.</p>`}
+      <div class="noprint mv">
+        <label>Market move % <small>Moves every rate on the machine, entry and top pay too. Average gap: ${withM.length ? (sugg > 0 ? '+' : '') + pct(sugg) : 'no medians yet'}</small><input id="move" inputmode="decimal" value="${esc(M.move ?? 0)}"></label>
+        <div class="mv__btns">
+          ${withM.length ? `<button class="btn btn--ghost" type="button" id="usesugg">Use average gap</button>` : ''}
+          ${moved ? `<button class="btn" type="button" id="apply">Apply the move</button>` : ''}
+          ${canFit ? `<button class="btn btn--ghost" type="button" id="fit">Fit to market</button>` : ''}
+        </div>
+      </div>
+      ${mflags.map(([c, t]) => `<p class="flag flag--${c}">${t}</p>`).join('')}
+      <p class="fine">Do the market check once a year. Some years the ladder needs 2%, some years 6%. The whole ladder moves, floors too. Apply the move makes the new rates your entry and top pay.</p>`
+
+    const mv = mkt.querySelector('#move')
+    mv.oninput = () => { M.move = mv.value; calc(); const el = mkt.querySelector('#move'); el.focus(); el.setSelectionRange(el.value.length, el.value.length) }
+    const us = mkt.querySelector('#usesugg'); if (us) us.onclick = () => { M.move = String(sugg); calc() }
+    const ap = mkt.querySelector('#apply'); if (ap) ap.onclick = () => {
+      M.entry = String(Math.round(entry * k * 100) / 100); M.max = String(Math.round(max * k * 100) / 100); M.move = 0; fill()
+    }
+    const ft = mkt.querySelector('#fit'); if (ft) ft.onclick = () => {
+      // first and last positions with medians land their middles on the market
+      const a = withM[0], b = withM[withM.length - 1]
+      const ia = a.pi * tiers + (tiers - 1) / 2, ib = b.pi * tiers + (tiers - 1) / 2
+      const r = Math.pow(b.med / a.med, 1 / (ib - ia))
+      const e = a.med / Math.pow(r, ia), top = e * Math.pow(r, L.n - 1)
+      if (!confirm(`Set entry pay to ${usd(e)} and top pay to ${usd(top)} so ${a.p.name || 'the first position'} and ${b.p.name || 'the last position'} sit on their market medians?`)) return
+      M.entry = String(Math.round(e * 100) / 100); M.max = String(Math.round(top * 100) / 100); M.move = 0; fill()
+    }
+  }
+
+  f.addEventListener('input', (e) => {
+    const t = e.target
+    if (t.dataset.k) { m().positions[+t.closest('tr').dataset.i][t.dataset.k] = t.value; calc(); return }
+    if (t.name === 'tiers') m().tiers = +t.value
+    else if (t.name) m()[t.name] = t.value
+    calc()
+  })
+  f.addEventListener('change', (e) => { if (e.target.name === 'tiers') { m().tiers = +e.target.value; calc() } })
+  f.addEventListener('submit', (e) => e.preventDefault())
+  posEl.addEventListener('click', (e) => { if (e.target.dataset.del != null) { m().positions.splice(+e.target.dataset.del, 1); drawPos() } })
+  app.querySelector('#addpos').onclick = () => { m().positions.push({ name: '', median: '' }); drawPos(); posEl.lastElementChild.querySelector('input').focus() }
+  pick.onchange = () => { cur = +pick.value; persist(); fill() }
+  app.querySelector('#new').onclick = () => {
+    list.push({ name: 'New machine', entry: '', max: '', tiers: 3, move: 0, positions: [{ name: '', median: '' }, { name: '', median: '' }, { name: '', median: '' }] })
+    cur = list.length - 1; persist(); fill(); f.elements.name.select()
+  }
+  app.querySelector('#del').onclick = () => {
+    if (!confirm(`Delete ${m().name || 'this machine'} and its ladder?`)) return
+    list.splice(cur, 1)
+    if (!list.length) list.push(MACHINE_DEFAULT())
+    cur = Math.max(0, cur - 1); persist(); fill()
+  }
+  fill()
 }
 
 // ---------- criteria ----------
@@ -550,7 +735,7 @@ function viewSelfcheck() {
 }
 
 // ---------- router ----------
-const ROUTES = { '': viewHome, bands: viewBands, criteria: viewCriteria, compa: viewCompa, turnover: viewTurnover, timescale: viewTimescale, selfcheck: viewSelfcheck }
+const ROUTES = { '': viewHome, bands: viewBands, machines: viewMachines, criteria: viewCriteria, compa: viewCompa, turnover: viewTurnover, timescale: viewTimescale, selfcheck: viewSelfcheck }
 function route() {
   const path = location.hash.replace(/^#\/?/, '')
   const view = ROUTES[path] || viewHome

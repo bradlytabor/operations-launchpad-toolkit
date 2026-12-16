@@ -71,7 +71,7 @@ main { flex: 1; width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px va
 .two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
 .two > .panel { margin-bottom: 0; }
 .two + .panel, .two + .two { margin-top: 16px; }
-@media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 
@@ -212,3 +212,11 @@ input:focus, select:focus, textarea:focus, [contenteditable]:focus { outline: 2p
 .backup .fine:empty { display: none; }
 @media (max-width: 860px) { .backup { grid-template-columns: 1fr; } }
 .backup input[type="file"] { display: none; }
+/* machine pay ladder */
+.ladder tr.grp td { border-top: 2px solid #2f343c; }
+.ladder td.hot { color: var(--core); }
+.mv { margin-top: 14px; }
+.mv label { max-width: 420px; margin-bottom: 4px; }
+.mv__btns .btn { margin: 0 8px 12px 0; }
+#pos input[data-k="name"] { min-width: 160px; }
+.ladder td:nth-child(2) { white-space: nowrap; }
