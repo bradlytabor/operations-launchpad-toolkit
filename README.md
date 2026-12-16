@@ -31,7 +31,12 @@ What gets counted:
 
 ## Email sign-up
 
-The home view has an optional "Email me the toolkit" box (name optional, email required) below the tool cards. It posts with `fetch` to FormSubmit (`https://formsubmit.co/ajax/2n0avbrj@mail.grokbot.com`), no account needed. Each sign-up arrives as an email with the subject "New toolkit sign-up: PayScale & TimeScale Toolkit" and includes the visitor's name, email, source (`utm_source` or referrer) and page URL. A hidden `_honey` field filters bots.
+The home view has an optional "Email me the toolkit" box (name optional, email required) below the tool cards. Each sign-up is sent two places at once, and either one succeeding counts as success:
+
+1. **The lead list** on the cash site (`https://cash.operationslaunchpad.com/api/signup`, source `toolkit`). Brad reads it with the **OL Leads** desktop shortcut; see `Projects/Operations Launchpad/Leads/README.md`.
+2. **An email alert** through FormSubmit, described below.
+
+The FormSubmit part posts with `fetch` to FormSubmit (`https://formsubmit.co/ajax/2n0avbrj@mail.grokbot.com`), no account needed. Each sign-up arrives as an email with the subject "New toolkit sign-up: PayScale & TimeScale Toolkit" and includes the visitor's name, email, source (`utm_source` or referrer) and page URL. A hidden `_honey` field filters bots.
 
 **One-time activation:** the very first submission makes FormSubmit send an activation email to that address. Click the link in it; after that, sign-ups are delivered. The box is hidden when printing, and the tools work the same whether or not anyone signs up.
 

@@ -70,6 +70,14 @@ function viewHome() {
 }
 
 // ---------- optional sign-up ----------
+// Each sign-up goes two places at once:
+//   1. the Operations Launchpad lead list on the cash site (email + source "toolkit"),
+//      read on Brad's PC with the OL Leads desktop shortcut
+//   2. FormSubmit, which emails the details (name, email, source, page) as an instant alert
+// Either one succeeding counts as success, so a hiccup at one never loses the sign-up.
+const LEADLIST_URL = location.hostname === 'localhost'
+  ? 'http://localhost:3100/api/signup'
+  : 'https://cash.operationslaunchpad.com/api/signup'
 const SIGNUP_URL = 'https://formsubmit.co/ajax/2n0avbrj@mail.grokbot.com'
 function signup(form) {
   const msg = form.querySelector('#signup-msg')
@@ -84,25 +92,34 @@ function signup(form) {
     btn.disabled = true
     msg.textContent = 'Sending...'
     const utm = new URLSearchParams(location.search).get('utm_source')
-    try {
-      const res = await fetch(SIGNUP_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          name,
-          email,
-          source: utm || document.referrer || 'direct',
-          page: location.href,
-          _subject: 'New toolkit sign-up: PayScale & TimeScale Toolkit',
-          _template: 'table',
-          _captcha: 'false',
-          _honey: f._honey.value,
-        }),
-      })
+    const toList = fetch(LEADLIST_URL, {
+      method: 'POST',
+      body: new URLSearchParams({ email, source: 'toolkit', website: f._honey.value }),
+    }).then(async (res) => {
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.ok) throw new Error(data.error || res.status)
+    })
+    const toEmail = fetch(SIGNUP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        name,
+        email,
+        source: utm || document.referrer || 'direct',
+        page: location.href,
+        _subject: 'New toolkit sign-up: PayScale & TimeScale Toolkit',
+        _template: 'table',
+        _captcha: 'false',
+        _honey: f._honey.value,
+      }),
+    }).then(async (res) => {
       const data = await res.json().catch(() => ({}))
       if (!res.ok || String(data.success) === 'false') throw new Error(data.message || res.status)
+    })
+    const [list, mail] = await Promise.allSettled([toList, toEmail])
+    if (list.status === 'fulfilled' || mail.status === 'fulfilled') {
       form.innerHTML = `<p class="flag flag--ok" role="status">Thanks${name ? ', ' + esc(name) : ''}. Bradly has your email and will send you the toolkit link. The tools above are ready whenever you are.</p>`
-    } catch {
+    } else {
       msg.textContent = 'That did not go through. Please try again in a minute. The tools above still work without signing up.'
       btn.disabled = false
     }
