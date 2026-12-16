@@ -816,10 +816,11 @@ function route() {
   const t = TOOLS.find((x) => x.path === path)
   document.body.dataset.book = t ? t.book : ''
   document.title = t ? `${t.title} | Free PayScale & TimeScale Toolkit` : 'Free PayScale & TimeScale Toolkit | Operations Launchpad'
-  if (passed || load(ACCESS, null)) view()
+  const open = passed || load(ACCESS, null)
+  if (open) view()
   else { document.body.dataset.book = ''; viewGate() }
   window.scrollTo(0, 0)
-  trackPageview()
+  trackPageview(!open ? 'gate' : ROUTES[path] && path ? path : 'home')
 }
 window.addEventListener('hashchange', route)
 initAnalytics()

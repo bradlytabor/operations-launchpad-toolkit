@@ -1,6 +1,6 @@
 # Operations Toolkit (Free PayScale & TimeScale Toolkit)
 
-Free, zero-login tools from the Operations Series. Everything a visitor types into the tools stays in their own browser (localStorage). The only data that leaves the browser is the name and email from the gate and anonymous GoatCounter page counts (once turned on).
+Free, zero-login tools from the Operations Series. Everything a visitor types into the tools stays in their own browser (localStorage). The only data that leaves the browser is the name and email from the gate and anonymous page-view counts (screen name and link source only) sent to the cash site.
 
 Live URL: https://www.operationslaunchpad.com/tools/ (served by the main site on Railway)
 
@@ -15,20 +15,14 @@ Live URL: https://www.operationslaunchpad.com/tools/ (served by the main site on
 
 The footer has one quiet link to the MPC 13-Week Cash Control System (`cash.operationslaunchpad.com`).
 
-## Analytics (GoatCounter)
+## Analytics (free, self-hosted)
 
-Free, privacy friendly, no cookies. Off until a site code is set.
+GoatCounter was dropped on 2026-12-16: its free plan is for non-commercial sites only, and this is a lead magnet. Instead, `src/analytics.js` sends each screen shown and a few events to the counter on the cash site (`POST https://cash.operationslaunchpad.com/api/hit`, allowed origins only), which appends a line to `/data/hits.csv` on its Railway volume: `timestamp,kind,name,source`. No IP, cookie or visitor ID is stored. Brad sees it in the **Toolkit visits** section of OL Leads.
 
-1. Create a free account at https://www.goatcounter.com and pick a site code (for example `opslaunchpad`).
-2. In `src/analytics.js`, change the one line `export const GOATCOUNTER_CODE = 'YOUR-GOATCOUNTER-CODE'` to your code.
-3. Rebuild and deploy (see Deploy below). Stats are at `https://<code>.goatcounter.com`.
-
-While the placeholder is in place, `count.js` is never loaded and no requests are sent. If an ad blocker stops GoatCounter, the tools keep working.
-
-What gets counted:
-- **Pageviews per tool:** `/tools/` (home), `/tools/bands`, `/tools/machines`, `/tools/criteria`, `/tools/compa`, `/tools/turnover`, `/tools/timescale`, `/tools/selfcheck`. The github.io backup shows up as `/operations-launchpad-toolkit/...`.
-- **Events:** `print-<tool>` (Print button or Ctrl+P, counted once per print) and `signup-toolkit-email` (gate form submitted), `toolkit-backup` and `toolkit-restore`.
-- **Traffic sources:** GoatCounter's referrer report shows LinkedIn, Facebook, X and others automatically. To tag a link you post, add `utm_source`, for example `https://www.operationslaunchpad.com/tools/?utm_source=linkedin` or `...tools/?utm_source=facebook#/bands`.
+- **Views:** `gate` (not yet signed up), `home`, and each tool route (`bands`, `machines`, `criteria`, `compa`, `turnover`, `timescale`, `selfcheck`). The server rejects any other name.
+- **Events:** `print-<tool>` (Print button or Ctrl+P, counted once per print), `signup-toolkit-email`, `toolkit-backup`, `toolkit-restore`.
+- **Source:** `utm_source` from the link, else the referring site, else `direct`. To tag a link you post: `https://www.operationslaunchpad.com/tools/?utm_source=linkedin`.
+- Sends use `navigator.sendBeacon` and are fire-and-forget, so a blocked request never breaks a tool.
 
 ## Email gate
 

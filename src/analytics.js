@@ -1,38 +1,40 @@
-// ---------- analytics (GoatCounter) ----------
-// To turn analytics on, replace the placeholder below with your GoatCounter site code
-// (the "mycode" part of https://mycode.goatcounter.com). While the placeholder is here,
-// count.js is never loaded and no requests are sent.
-export const GOATCOUNTER_CODE = 'YOUR-GOATCOUNTER-CODE'
+// ---------- analytics (free, self-hosted) ----------
+// Page views and a few events go to the counter on Brad's own cash site
+// (POST /api/hit), which appends them to /data/hits.csv on its Railway volume.
+// Brad reads them with the OL Leads desktop shortcut. $0, no outside company.
+//
+// What is sent: kind (view or event), name (the tool route or event name) and
+// source (utm_source from the link, or the referring site, or "direct").
+// Nothing typed into the tools is ever sent, and there are no cookies or visitor IDs.
+// Every send is fire-and-forget, so a blocked or failed request never breaks a tool.
 
-const PLACEHOLDER = 'YOUR-GOATCOUNTER-CODE'
-const enabled = GOATCOUNTER_CODE !== PLACEHOLDER && /^[a-z0-9-]+$/i.test(GOATCOUNTER_CODE)
+const HIT_URL = location.hostname === 'localhost'
+  ? 'http://localhost:3100/api/hit'
+  : 'https://cash.operationslaunchpad.com/api/hit'
 
 // The current tool route, e.g. '' for home, 'bands', 'criteria'.
 export const currentRoute = () => location.hash.replace(/^#\/?/, '').split(/[?#]/)[0]
 
-// '/tools/' on the main site, '/operations-launchpad-toolkit/' on the github.io backup.
-const basePath = () => location.pathname.replace(/index\.html$/, '').replace(/\/?$/, '/')
+// Where this visit came from, worked out once per page load.
+const SOURCE = (() => {
+  const utm = new URLSearchParams(location.search).get('utm_source')
+  if (utm) return utm
+  try {
+    const ref = document.referrer && new URL(document.referrer).hostname
+    if (ref && ref !== location.hostname) return ref.replace(/^www\./, '')
+  } catch {}
+  return 'direct'
+})()
 
-// '/tools/' for home, '/tools/bands' for a tool.
-export const pagePath = () => basePath() + currentRoute()
-
-// Every call is guarded, so an ad blocker that stops count.js never breaks a tool.
-function gc() {
-  const g = window.goatcounter
-  return g && typeof g.count === 'function' ? g : null
+function send(kind, name) {
+  const body = new URLSearchParams({ kind, name, source: SOURCE })
+  try {
+    if (navigator.sendBeacon && navigator.sendBeacon(HIT_URL, body)) return
+    fetch(HIT_URL, { method: 'POST', body, keepalive: true, mode: 'no-cors' }).catch(() => {})
+  } catch {}
 }
 
 export function initAnalytics() {
-  if (!enabled) return
-  // Settings read by count.js on load. The path callback makes the first view count
-  // as /tools/<route> instead of /tools/ with the hash dropped.
-  window.goatcounter = { path: () => pagePath() }
-  const s = document.createElement('script')
-  s.async = true
-  s.dataset.goatcounter = `https://${GOATCOUNTER_CODE}.goatcounter.com/count`
-  s.src = 'https://gc.zgo.at/count.js'
-  document.head.appendChild(s)
-
   // Print tracking. Button clicks and Ctrl+P both end in beforeprint; the window
   // below keeps one print from counting twice.
   let printing = false
@@ -47,13 +49,7 @@ export function initAnalytics() {
   window.addEventListener('afterprint', () => { printing = false })
 }
 
-// Called by the router on each route change. The first view is counted by count.js itself.
-let firstView = true
-export function trackPageview() {
-  if (firstView) { firstView = false; return }
-  try { const g = gc(); if (g) g.count({ path: pagePath(), title: document.title }) } catch {}
-}
+// Called by the router on each screen shown: 'gate', 'home' or a tool route.
+export function trackPageview(name) { send('view', name) }
 
-export function trackEvent(name) {
-  try { const g = gc(); if (g) g.count({ path: name, title: name, event: true }) } catch {}
-}
+export function trackEvent(name) { send('event', name) }
